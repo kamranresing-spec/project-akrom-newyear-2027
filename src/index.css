@@ -1,0 +1,27 @@
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Manrope:wght@400;500;600&display=swap');
+
+:root {
+  font-family: 'Manrope', system-ui, sans-serif;
+  color: #f8fafc;
+  background: #05050a;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  --midnight: #05050a;
+  --navy: #080f24;
+  --purple: #5b21b6;
+  --blue: #38bdf8;
+  --gold: #ffd700;
+  --champagne: #f5d98b;
+  --white: #f8fafc;
+  --rose: #e8a87c;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; background: var(--midnight); }
+body { margin: 0; min-width: 320px; min-height: 100vh; overflow-x: hidden; }
+button, textarea, input { font: inherit; }
+button { cursor: pointer; }
+button:focus-visible, textarea:focus-visible, [role='button']:focus-visible { outline: 2px solid var(--champagne); outline-offset: 5px; }
+::selection { background: rgba(255, 215, 0, .22); color: #fff; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
