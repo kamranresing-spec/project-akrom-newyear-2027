@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import FireworksCanvas from './components/FireworksCanvas.jsx'
+import CinematicBackground from './components/CinematicBackground.jsx'
 import SoundControl from './components/SoundControl.jsx'
 import SecretMessage from './components/SecretMessage.jsx'
 import ShareButton from './components/ShareButton.jsx'
@@ -27,13 +28,22 @@ function App() {
   const [progress, setProgress] = useState(0)
   const [fireworksBurst, setFireworksBurst] = useState(0)
   const [secretClicks, setSecretClicks] = useState(0)
+  const [openingReady, setOpeningReady] = useState(false)
   const countdownTimers = useRef([])
   const countdownInterval = useRef(null)
   const name = getPersonalName()
+  const celebrateEnding = useCallback(() => {
+    setFireworksBurst((value) => value + 80)
+  }, [])
 
   useEffect(() => {
     audioEngine.setEnabled(sound)
   }, [sound])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setOpeningReady(true), 1000)
+    return () => window.clearTimeout(timer)
+  }, [])
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -58,6 +68,7 @@ function App() {
   const begin = () => {
     if (sound) audioEngine.enable()
     setPhase('countdown')
+    audioEngine.sparkle()
     if (!reduced) {
       let index = 0
       const values = [3, 2, 1]
@@ -144,7 +155,12 @@ function App() {
   }
 
   return (
-    <main className="experience">
+    <main className={`experience ${openingReady ? 'opening-ready' : 'opening-pending'}`}>
+      <CinematicBackground
+        openingReady={openingReady}
+        onEnding={celebrateEnding}
+        scene={phase === 'intro' ? 'opening' : phase === 'countdown' ? 'transition' : phase === 'celebration' ? 'ending' : null}
+      />
       <div className="sky-vignette" aria-hidden="true" />
       <div className="aurora" aria-hidden="true" />
       <FireworksCanvas burst={fireworksBurst} reducedMotion={reduced} />
@@ -205,14 +221,15 @@ function App() {
           <section className="chapter message-section" id="message">
             <div className="chapter-label">01 / THE MESSAGE</div>
             <article className="message-card">
-              <p className="opening-line reveal">2026 was a chapter.<br /><strong>2027 is a new story.</strong></p>
-              <p className="reveal">Tidak semua hari di tahun lalu berjalan seperti yang kita harapkan. Ada mimpi yang belum tercapai, cerita yang belum selesai, dan perjuangan yang mungkin tidak pernah dilihat orang lain.</p>
-              <p className="reveal">Tapi kamu masih di sini. <em>Dan itu sudah menjadi sesuatu yang luar biasa.</em></p>
-              <blockquote className="reveal">Terima kasih sudah bertahan sejauh ini.</blockquote>
-              <p className="reveal">Semoga tahun 2027 membawa hati yang lebih tenang, kebahagiaan yang lebih luas, kesehatan, keberanian, rezeki yang baik, dan orang-orang yang tulus di sekitarmu.</p>
-              <p className="reveal">Semoga apa yang pernah membuatmu terluka perlahan tergantikan oleh sesuatu yang membuatmu tersenyum. Semoga mimpi yang kamu simpan diam-diam menemukan jalannya.</p>
-              <p className="reveal">Tidak perlu menjadi sempurna. Tidak perlu terburu-buru. Cukup terus melangkah.</p>
-              <div className="final-lines reveal">
+              <p className="opening-line reveal" data-mood="opening">2026 was a chapter.<br /><strong>2027 is a new story.</strong></p>
+              <p className="reveal" data-mood="care">Tidak semua hari di tahun lalu berjalan seperti yang kita harapkan. Ada mimpi yang belum tercapai, cerita yang belum selesai, dan perjuangan yang mungkin tidak pernah dilihat orang lain.</p>
+              <p className="reveal" data-mood="care">Tapi kamu masih di sini. <em>Dan itu sudah menjadi sesuatu yang luar biasa.</em></p>
+              <blockquote className="reveal" data-mood="gratitude">Terima kasih sudah bertahan sejauh ini.</blockquote>
+              <p className="reveal" data-mood="apology">Kalau ada kata atau sikapku yang pernah membuatmu sedih, maafkan aku. Aku masih belajar untuk lebih memahami dan menjaga hatimu.</p>
+              <p className="reveal" data-mood="care">Semoga tahun 2027 membawa hati yang lebih tenang, kebahagiaan yang lebih luas, kesehatan, keberanian, rezeki yang baik, dan orang-orang yang tulus di sekitarmu.</p>
+              <p className="reveal" data-mood="hope">Semoga apa yang pernah membuatmu terluka perlahan tergantikan oleh sesuatu yang membuatmu tersenyum. Semoga mimpi yang kamu simpan diam-diam menemukan jalannya.</p>
+              <p className="reveal" data-mood="hope">Tidak perlu menjadi sempurna. Tidak perlu terburu-buru. Cukup terus melangkah.</p>
+              <div className="final-lines reveal" data-mood="ending">
                 <span>Awal baru.</span>
                 <span>Harapan baru.</span>
                 <span>Cerita baru.</span>
@@ -272,13 +289,14 @@ function App() {
             )}
           </section>
 
-          <section className="chapter finale" id="finale">
+          <section className="chapter finale" id="finale" data-mood="ending">
             <div className="chapter-label">04 / THE NEW BEGINNING</div>
             <p className="eyebrow">THIS IS NOT THE END.</p>
             <h2>IT'S THE<br /><strong>BEGINNING.</strong></h2>
             <div className="final-year">2027</div>
             <p className="chance-copy">365 new days.<br />365 new chances.<br /><em>A thousand possibilities.</em></p>
             <p className="make-year">Make this year yours.</p>
+            <p className="romantic-new-year">Happy New Year 2027, Sayang.</p>
             <div className="final-actions">
               <button className="primary-button" type="button" onClick={replay}><span>CELEBRATE AGAIN</span></button>
               <ShareButton />

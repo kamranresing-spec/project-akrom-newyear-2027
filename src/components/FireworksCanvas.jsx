@@ -42,7 +42,7 @@ export default function FireworksCanvas({ burst, reducedMotion }) {
 
     const explode = (x, y, force = 1) => {
       if (particles.length > 900) particles.splice(0, 300)
-      const palette = ['#FFD700', '#F5D98B', '#38BDF8', '#E8A87C', '#F8FAFC']
+      const palette = ['#FFD700', '#F5D98B', '#38BDF8', '#E8A87C', '#F8FAFC', '#8B1E3F', '#C4465B']
       const pattern = Math.floor(Math.random() * 4)
       const count = reducedMotion ? 18 : Math.floor(random(34, 58) * force)
       for (let i = 0; i < count; i++) {

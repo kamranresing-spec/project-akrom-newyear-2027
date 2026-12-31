@@ -7,7 +7,7 @@
     radial-gradient(circle at 75% 20%, rgba(56,189,248,.035), transparent 22rem),
     linear-gradient(145deg, #05050a 0%, #080f24 56%, #05050a 100%);
 }
-.sky-vignette { position: fixed; z-index: 1; inset: 0; pointer-events: none; box-shadow: inset 0 0 180px 40px rgba(0,0,0,.78); }
+.sky-vignette { position: fixed; z-index: 1; inset: 0; pointer-events: none; box-shadow: inset 0 0 200px 25px rgba(0,0,0,.52); }
 .aurora { position: fixed; z-index: 1; width: 70vw; height: 35vh; left: 15vw; top: -18vh; filter: blur(55px); opacity: .14; border-radius: 50%; background: linear-gradient(100deg, transparent, #5b21b6, #38bdf8, transparent); transform: rotate(-8deg); animation: auroraDrift 14s ease-in-out infinite alternate; pointer-events: none; }
 .fireworks-canvas { position: fixed; z-index: 2; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .scroll-progress { position: fixed; z-index: 30; left: 0; top: 0; width: 100%; height: 2px; transform-origin: left; background: linear-gradient(90deg, #5b21b6, #ffd700); }
@@ -30,7 +30,7 @@
 .text-button { min-height: 44px; border: 0; margin: 8px auto 0; padding: 10px 18px; background: transparent; color: rgba(248,250,252,.55); font-size: .65rem; letter-spacing: .16em; text-transform: uppercase; }
 .text-button:hover { color: #fff; }
 .intro-note { margin: 10px 0 0; color: rgba(248,250,252,.38); font-size: .58rem; }
-.countdown { background: rgba(5,5,10,.72); text-align: center; }
+.countdown { background: rgba(5,5,10,.42); text-align: center; }
 .countdown-ring { width: clamp(210px, 42vw, 420px); aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%; border: 1px solid rgba(245,217,139,.24); box-shadow: 0 0 90px rgba(255,215,0,.08), inset 0 0 60px rgba(91,33,182,.12); animation: countdownIn 1.2s cubic-bezier(.2,.75,.2,1); }
 .countdown-number { font-family: 'Cormorant Garamond', Georgia, serif; font-size: clamp(7rem, 22vw, 15rem); line-height: .7; color: #fff7dc; text-shadow: 0 0 45px rgba(255,215,0,.45); }
 .countdown-skip { position: absolute; bottom: max(24px, env(safe-area-inset-bottom)); }
@@ -84,6 +84,7 @@
 .chance-copy { margin: 0 0 24px; color: rgba(248,250,252,.66); font-family: 'Cormorant Garamond', Georgia, serif; font-size: clamp(1.15rem, 2.5vw, 1.45rem); line-height: 1.55; }
 .chance-copy em { color: var(--champagne); }
 .make-year { margin: 20px 0 28px; color: #fff; font-size: clamp(.7rem, 1.5vw, .82rem); letter-spacing: .2em; text-transform: uppercase; }
+.romantic-new-year { margin: 0 0 28px; color: #fff3d6; font-family: 'Cormorant Garamond', Georgia, serif; font-size: clamp(1.8rem, 5.2vw, 3.5rem); text-shadow: 0 0 32px rgba(245,217,139,.22); }
 .final-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; }
 .outline-button { border: 1px solid rgba(245,217,139,.32); color: var(--champagne); background: rgba(5,5,10,.25); }
 .share-wrap { display: grid; }
@@ -126,6 +127,10 @@
 @keyframes cardReveal { from { opacity:0; transform:scale(.88) translateY(25px); filter:blur(12px); } to { opacity:1; transform:none; filter:blur(0); } }
 @keyframes modalBackdrop { from { opacity:0; } to { opacity:1; } }
 @keyframes bars { to { height: 12px; } }
+@keyframes openingTextReveal { from { opacity: 0; transform: translateY(12px); filter: blur(7px); } to { opacity: 1; transform: none; filter: blur(0); } }
+
+.opening-pending .intro-content { opacity: 0; visibility: hidden; }
+.opening-ready .intro-content { animation: openingTextReveal 1.4s .12s both; }
 
 @media (max-width: 700px) {
   .chapter { padding-left: 18px; padding-right: 18px; }

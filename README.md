@@ -79,7 +79,7 @@ Gunakan tombol **SHARE THIS EXPERIENCE** di halaman penutup. Browser yang menduk
 Tambahkan nama pada URL:
 
 ```text
-https://LINK-WEBSITE-ANDA/?name=Riska
+https://project-akrom-newyear-2027.vercel.app/?name=Tita
 ```
 
 Nama dibatasi panjangnya, dirender sebagai teks React yang aman, dan tidak disimpan atau dikirim ke server.
@@ -103,3 +103,15 @@ Uji juga mode `prefers-reduced-motion` dan tab Console Chrome DevTools untuk err
 File `public/social-preview.svg` sudah disiapkan sebagai preview sosial 1200×630. Untuk menghasilkan PNG, buka SVG di browser atau editor gambar, export sebagai `public/social-preview.png` berukuran 1200×630, lalu ubah metadata `og:image` dan `twitter:image` menjadi URL HTTPS deployment sebenarnya.
 
 Jangan menulis URL deployment palsu. Setelah benar-benar deploy, ganti metadata dengan URL HTTPS final.
+
+## Foto dan video pasangan
+
+Letakkan foto yang Anda pilih sendiri di `public/images/pasangan.jpg`. Foto tidak dibuat atau dikirim ke layanan AI; website memuatnya langsung sebagai aset statis. Tanpa foto tersebut, website memakai latar placeholder abstrak tanpa wajah.
+
+Pengaturan mudah ada di `src/loveConfig.js`: mode `photo`/`video`, lokasi posisi foto desktop dan mobile, skala zoom, opacity overlay, serta durasi Ken Burns. Mode video opsional memakai `public/videos/pasangan.mp4` dan akan kembali ke mode foto/placeholder bila video gagal dimuat.
+
+Jika foto pasangan ingin tampil kepada publik, letakkan file pilihan Anda ke folder tersebut lalu build dan deploy ulang. Foto akan menjadi aset publik pada website.
+
+Background bergerak dengan siklus Ken Burns 22 detik, parallax pointer, light leak, partikel canvas, serta hati kecil saat layar disentuh. Suasana cahaya mengikuti bagian surat yang masuk ke viewport. Reduced motion menghentikan gerakan partikel dan menonaktifkan Ken Burns.
+
+Foto tidak ikut disertakan pada repository sampai Anda sendiri menambahkannya; setelah file foto dimasukkan, commit dan deploy ulang agar tersedia di URL publik.
