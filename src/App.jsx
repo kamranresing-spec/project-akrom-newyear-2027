@@ -1,39 +1,56 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import FireworksCanvas from './components/FireworksCanvas.jsx'
-import CinematicBackground from './components/CinematicBackground.jsx'
 import SoundControl from './components/SoundControl.jsx'
-import SecretMessage from './components/SecretMessage.jsx'
-import ShareButton from './components/ShareButton.jsx'
+import { storyConfig } from './loveConfig.js'
 import { getPersonalName } from './utils/share.js'
 import { audioEngine } from './utils/audio.js'
 import './App.css'
 
-const chapters = [
-  ['Beginning', 'intro'],
-  ['Message', 'message'],
-  ['Wish', 'wish'],
-  ['Surprise', 'surprise'],
-  ['2027', 'finale'],
+const sceneCount = 5
+const heartPoints = [
+  [50, 82], [34, 70], [19, 53], [16, 40], [21, 28], [32, 24],
+  [42, 29], [50, 40], [58, 29], [68, 24], [79, 28], [84, 40],
+  [81, 53], [66, 70], [50, 82],
 ]
+const heartEdges = [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 9], [9, 10], [10, 11], [11, 12], [12, 13], [13, 14]]
+
+function interpolate(text, values) {
+  const replacements = typeof values === 'string' ? { name: values } : values
+  return text.replace(/\{(\w+)\}/g, (_, key) => String(replacements[key] ?? ''))
+}
+
+function graphemes(value) {
+  if (typeof Intl.Segmenter === 'function') {
+    return Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(value), ({ segment }) => segment)
+  }
+  return Array.from(value)
+}
 
 function App() {
-  const [phase, setPhase] = useState('intro')
-  const [count, setCount] = useState(null)
-  const [wish, setWish] = useState(() => localStorage.getItem('akrom-wish') || '')
-  const [wishSent, setWishSent] = useState(false)
-  const [surpriseOpen, setSurpriseOpen] = useState(false)
-  const [secretOpen, setSecretOpen] = useState(false)
+  const name = useMemo(() => getPersonalName(storyConfig.defaultName), [])
+  const [scene, setScene] = useState(0)
+  const [openedMemories, setOpenedMemories] = useState([])
+  const [activeMemory, setActiveMemory] = useState(null)
+  const [answer, setAnswer] = useState('')
   const [sound, setSound] = useState(false)
   const [reduced, setReduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
-  const [progress, setProgress] = useState(0)
-  const [fireworksBurst, setFireworksBurst] = useState(0)
-  const [secretClicks, setSecretClicks] = useState(0)
-  const [openingReady, setOpeningReady] = useState(false)
-  const countdownTimers = useRef([])
-  const countdownInterval = useRef(null)
-  const name = getPersonalName()
-  const celebrateEnding = useCallback(() => {
-    setFireworksBurst((value) => value + 80)
+  const [holdProgress, setHoldProgress] = useState(0)
+  const [typedCharacters, setTypedCharacters] = useState(0)
+  const holdTimer = useRef(null)
+  const holdFrame = useRef(null)
+  const holdStarted = useRef(0)
+  const holdPointer = useRef(null)
+  const memoryButton = useRef(null)
+  const memoryDialog = useRef(null)
+  const letterCharacters = useMemo(() => graphemes(interpolate(storyConfig.letter.message, name)), [name])
+  const typewriterFinished = reduced || typedCharacters >= letterCharacters.length
+  const displayedLetter = letterCharacters.slice(0, typewriterFinished ? letterCharacters.length : typedCharacters).join('')
+
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const update = () => setReduced(media.matches)
+    media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
   }, [])
 
   useEffect(() => {
@@ -41,280 +58,347 @@ function App() {
   }, [sound])
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setOpeningReady(true), 1000)
-    return () => window.clearTimeout(timer)
-  }, [])
+    if (scene !== 3 || typedCharacters >= letterCharacters.length) return undefined
+    if (reduced) return undefined
+    const timer = window.setInterval(() => {
+      setTypedCharacters((current) => Math.min(letterCharacters.length, current + 2))
+    }, 24)
+    return () => window.clearInterval(timer)
+  }, [letterCharacters.length, reduced, scene, typedCharacters])
 
   useEffect(() => {
-    const media = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const update = () => setReduced(media.matches)
-    media.addEventListener('change', update)
-    const updateProgress = () => {
-      const height = document.documentElement.scrollHeight - window.innerHeight
-      setProgress(height > 0 ? Math.min(100, (window.scrollY / height) * 100) : 0)
+    if (!activeMemory) return undefined
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') setActiveMemory(null)
     }
-    window.addEventListener('scroll', updateProgress, { passive: true })
-    return () => {
-      media.removeEventListener('change', update)
-      window.removeEventListener('scroll', updateProgress)
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [activeMemory])
+
+  useEffect(() => {
+    if (activeMemory) {
+      memoryDialog.current?.querySelector('button')?.focus()
+    } else {
+      memoryButton.current?.focus()
     }
+  }, [activeMemory])
+
+  const stopHold = useCallback(() => {
+    window.clearTimeout(holdTimer.current)
+    cancelAnimationFrame(holdFrame.current)
+    holdTimer.current = null
+    holdPointer.current = null
+    setHoldProgress(0)
   }, [])
+
+  const startHold = useCallback(() => {
+    if (holdTimer.current || scene !== 0) return
+    holdStarted.current = performance.now()
+    const updateProgress = (time) => {
+      const progress = Math.min(1, (time - holdStarted.current) / storyConfig.holdDuration)
+      setHoldProgress(progress)
+      if (progress < 1) holdFrame.current = requestAnimationFrame(updateProgress)
+    }
+    holdFrame.current = requestAnimationFrame(updateProgress)
+    holdTimer.current = window.setTimeout(() => {
+      holdTimer.current = null
+      cancelAnimationFrame(holdFrame.current)
+      setHoldProgress(1)
+      setScene(1)
+      audioEngine.sparkle()
+    }, storyConfig.holdDuration)
+  }, [scene])
 
   useEffect(() => () => {
-    countdownTimers.current.forEach(clearTimeout)
-    if (countdownInterval.current) clearInterval(countdownInterval.current)
+    window.clearTimeout(holdTimer.current)
+    cancelAnimationFrame(holdFrame.current)
   }, [])
 
-  const begin = () => {
-    if (sound) audioEngine.enable()
-    setPhase('countdown')
+  const openMemory = (memory) => {
+    memoryButton.current = document.activeElement
+    setActiveMemory(memory)
+    setOpenedMemories((current) => current.includes(memory.id) ? current : [...current, memory.id])
     audioEngine.sparkle()
-    if (!reduced) {
-      let index = 0
-      const values = [3, 2, 1]
-      setCount(values[index])
-      audioEngine.countdown()
-      countdownInterval.current = setInterval(() => {
-        index += 1
-        if (index < values.length) {
-          setCount(values[index])
-          audioEngine.countdown()
-          setFireworksBurst((n) => n + 1)
-        } else {
-          clearInterval(countdownInterval.current)
-          countdownInterval.current = null
-          setCount('2027')
-          setPhase('celebration')
-          audioEngine.celebration()
-          setFireworksBurst((n) => n + 100)
-          countdownTimers.current.push(setTimeout(() => {
-            setPhase('message')
-            document.getElementById('message')?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' })
-          }, 5000))
-        }
-      }, 1200)
-    } else {
-      setCount('2027')
-      setPhase('celebration')
-      setTimeout(() => {
-        setPhase('message')
-        document.getElementById('message')?.scrollIntoView({ behavior: 'auto' })
-      }, 1200)
-    }
-  }
-
-  const skip = () => {
-    if (countdownInterval.current) {
-      clearInterval(countdownInterval.current)
-      countdownInterval.current = null
-    }
-    countdownTimers.current.forEach(clearTimeout)
-    setPhase('message')
-    setTimeout(() => document.getElementById('message')?.scrollIntoView({ behavior: 'auto' }), 0)
   }
 
   const replay = () => {
-    if (countdownInterval.current) {
-      clearInterval(countdownInterval.current)
-      countdownInterval.current = null
-    }
-    countdownTimers.current.forEach(clearTimeout)
-    setPhase('intro')
-    setCount(null)
-    setWishSent(false)
-    setSurpriseOpen(false)
+    stopHold()
+    setScene(0)
+    setOpenedMemories([])
+    setActiveMemory(null)
+    setAnswer('')
+    setTypedCharacters(0)
     window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' })
   }
 
-  const handleSecretClick = () => {
-    const next = secretClicks + 1
-    setSecretClicks(next)
-    if (next === 3) {
-      setSecretOpen(true)
-      setSecretClicks(0)
-      audioEngine.sparkle()
-    }
-  }
-
-  const sendWish = (event) => {
-    event.preventEvent?.()
-    event.preventDefault()
-    const clean = wish.trim().slice(0, 180)
-    if (!clean) return
-    localStorage.setItem('akrom-wish', clean)
-    setWish(clean)
-    setWishSent(true)
-    setFireworksBurst((n) => n + 20)
-    audioEngine.sparkle()
-  }
-
-  const clearWish = () => {
-    localStorage.removeItem('akrom-wish')
-    setWish('')
-    setWishSent(false)
-  }
+  const particleCount = reduced ? 8 : window.innerWidth < 600 ? 18 : 32
+  const particles = Array.from({ length: particleCount }, (_, index) => ({
+    id: index,
+    style: {
+      '--x': `${(index * 47 + 11) % 100}%`,
+      '--delay': `${-((index * 13) % 29)}s`,
+      '--duration': `${18 + (index * 7) % 19}s`,
+      '--size': `${2 + (index * 3) % 4}px`,
+    },
+  }))
+  const mood = scene === 0 ? 'opening' : scene === 1 ? 'memories' : scene === 2 ? 'constellation' : scene === 3 ? 'letter' : 'finale'
 
   return (
-    <main className={`experience ${openingReady ? 'opening-ready' : 'opening-pending'}`}>
-      <CinematicBackground
-        openingReady={openingReady}
-        onEnding={celebrateEnding}
-        scene={phase === 'intro' ? 'opening' : phase === 'countdown' ? 'transition' : phase === 'celebration' ? 'ending' : null}
-      />
-      <div className="sky-vignette" aria-hidden="true" />
-      <div className="aurora" aria-hidden="true" />
-      <FireworksCanvas burst={fireworksBurst} reducedMotion={reduced} />
-      <div className="scroll-progress" style={{ transform: `scaleX(${progress / 100})` }} aria-hidden="true" />
+    <main className={`experience scene-${scene} mood-${mood} ${scene === 0 ? 'opening' : ''}`} data-scene={scene}>
+      <div className="sky-backdrop" aria-hidden="true">
+        <div className="sky-haze" />
+        <div className="sky-lights" />
+        <div className="sky-grain" />
+        <div className="sky-stars" />
+        <div className="particle-layer">
+          {particles.map(({ id, style }) => <span className={`particle particle-${id % 4}`} key={id} style={style} />)}
+        </div>
+      </div>
+      <div className="scene-vignette" aria-hidden="true" />
+      <FireworksCanvas active={scene === 4} burst={answer ? 1 : 0} reducedMotion={reduced} />
+      <SoundControl sound={sound} setSound={setSound} labels={storyConfig.navigation} />
 
-      <nav className="chapter-nav" aria-label="Navigasi chapter">
-        {chapters.map(([label, id]) => (
-          <button key={id} type="button" onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' })} aria-label={`Ke ${label}`}>
-            <span />
+      <header className="story-header">
+        <a className="story-mark" href="#top" onClick={(event) => event.preventDefault()} aria-label={storyConfig.title}>
+          <span className="story-mark-star" aria-hidden="true">✦</span>
+          <span>{storyConfig.title}</span>
+        </a>
+        <p>{storyConfig.subtitle}</p>
+      </header>
+
+      <div className="scene-progress" role="status" aria-live="polite">
+        <span>{interpolate(storyConfig.navigation.progress, { current: scene + 1, total: sceneCount })}</span>
+        <div className="progress-dots" aria-hidden="true">
+          {Array.from({ length: sceneCount }, (_, index) => <i className={index <= scene ? 'is-active' : ''} key={index} />)}
+        </div>
+      </div>
+
+      {scene === 0 && (
+        <section className="story-scene opening-scene" aria-labelledby="opening-title">
+          <span className="opening-glow" aria-hidden="true" />
+          <p className="scene-eyebrow">{storyConfig.scenes.firstStar}</p>
+          <h1 id="opening-title">{storyConfig.title}</h1>
+          <p className="scene-tagline">{storyConfig.tagline}</p>
+          <p className="opening-greeting">{interpolate(storyConfig.holdScene.greeting, name)}</p>
+          <p className="opening-copy">{storyConfig.holdScene.lineOne}<br />{storyConfig.holdScene.lineTwo}</p>
+          <button
+            className={`hold-star ${holdProgress > 0 ? 'is-holding' : ''}`}
+            type="button"
+            aria-label={storyConfig.holdScene.accessibleLabel}
+            aria-describedby="hold-instruction"
+            onPointerDown={(event) => {
+              event.preventDefault()
+              holdPointer.current = { id: event.pointerId, x: event.clientX, y: event.clientY }
+              event.currentTarget.setPointerCapture?.(event.pointerId)
+              startHold()
+            }}
+            onPointerUp={stopHold}
+            onPointerCancel={stopHold}
+            onLostPointerCapture={stopHold}
+            onPointerMove={(event) => {
+              const pointer = holdPointer.current
+              if (pointer?.id === event.pointerId && Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) > 28) stopHold()
+            }}
+            onKeyDown={(event) => {
+              if ((event.key === ' ' || event.key === 'Enter') && !event.repeat) {
+                event.preventDefault()
+                startHold()
+              }
+            }}
+            onKeyUp={(event) => {
+              if (event.key === ' ' || event.key === 'Enter') stopHold()
+            }}
+            onBlur={stopHold}
+            onContextMenu={(event) => event.preventDefault()}
+          >
+            <span className="hold-star-ring" aria-hidden="true" />
+            <span className="hold-star-core" aria-hidden="true">✦</span>
+            <svg className="hold-star-progress" viewBox="0 0 70 70" aria-hidden="true">
+              <circle
+                cx="35"
+                cy="35"
+                r="32"
+                strokeDasharray={2 * Math.PI * 32}
+                strokeDashoffset={2 * Math.PI * 32 * (1 - holdProgress)}
+              />
+            </svg>
           </button>
-        ))}
-      </nav>
+          <p id="hold-instruction" className="hold-instruction">{storyConfig.holdScene.instruction}</p>
+          <p className="scene-hint">{storyConfig.holdScene.hint}</p>
+        </section>
+      )}
 
-      <SoundControl sound={sound} setSound={setSound} />
-
-      {phase === 'intro' && (
-        <section className="chapter intro" id="intro" aria-label="Pembuka">
-          <div className="intro-stars" aria-hidden="true" />
-          <div className="intro-content">
-            <p className="eyebrow">Every ending is a new beginning.</p>
-            <h1 className="wordmark" onClick={handleSecretClick}>PROJECT AKROM</h1>
-            <p className="chapter-kicker">A NEW CHAPTER</p>
-            <div className="year-back" aria-hidden="true">2027</div>
-            <p className="personal-greeting">Hey, {name || 'beautiful soul'}.<br />This little moment is for you.</p>
-            <button className="primary-button glow-button" type="button" onClick={begin}>
-              <span>BEGIN THE EXPERIENCE</span>
-            </button>
-            <button className="text-button" type="button" onClick={skip}>Skip animation</button>
-            <p className="intro-note">A little moment made especially for you.</p>
+      {scene === 1 && (
+        <section className="story-scene memories-scene" aria-labelledby="memories-title">
+          <p className="scene-eyebrow">{storyConfig.scenes.memories}</p>
+          <h2 id="memories-title">{storyConfig.memoriesScene.title}</h2>
+          <p className="scene-copy">{storyConfig.memoriesScene.subtitle}</p>
+          <div className="memory-stars">
+            {storyConfig.memories.map((memory, index) => (
+              <button
+                className={`memory-star ${openedMemories.includes(memory.id) ? 'is-opened' : ''}`}
+                type="button"
+                key={memory.id}
+                onClick={() => openMemory(memory)}
+                aria-label={interpolate(storyConfig.memoriesScene.openMemoryLabel, { number: index + 1, title: memory.title })}
+                aria-haspopup="dialog"
+              >
+                <span className="memory-star-glyph" aria-hidden="true">✦</span>
+                <span className="memory-star-number">{memory.number}</span>
+                <span className="memory-star-label">{memory.label}</span>
+              </button>
+            ))}
           </div>
-        </section>
-      )}
-
-      {phase === 'countdown' && (
-        <section className="chapter countdown" aria-live="assertive" aria-label="Countdown">
-          <p className="eyebrow">The final moments of 2026...</p>
-          <div className="countdown-ring" key={count}>
-            <span className="countdown-number">{count}</span>
-          </div>
-          <button className="text-button countdown-skip" type="button" onClick={skip}>Skip</button>
-        </section>
-      )}
-
-      {phase === 'celebration' && (
-        <section className="chapter celebration" aria-label="Perayaan">
-          <div className="celebration-light" />
-          <h1 className="celebration-title">
-            <span>HAPPY</span>
-            <span>NEW YEAR</span>
-          </h1>
-          <div className="celebration-year">2027</div>
-          <p>Welcome to a new beginning.</p>
-        </section>
-      )}
-
-      {phase !== 'intro' && phase !== 'countdown' && (
-        <>
-          <section className="chapter message-section" id="message">
-            <div className="chapter-label">01 / THE MESSAGE</div>
-            <article className="message-card">
-              <p className="opening-line reveal" data-mood="opening">2026 was a chapter.<br /><strong>2027 is a new story.</strong></p>
-              <p className="reveal" data-mood="care">Tidak semua hari di tahun lalu berjalan seperti yang kita harapkan. Ada mimpi yang belum tercapai, cerita yang belum selesai, dan perjuangan yang mungkin tidak pernah dilihat orang lain.</p>
-              <p className="reveal" data-mood="care">Tapi kamu masih di sini. <em>Dan itu sudah menjadi sesuatu yang luar biasa.</em></p>
-              <blockquote className="reveal" data-mood="gratitude">Terima kasih sudah bertahan sejauh ini.</blockquote>
-              <p className="reveal" data-mood="apology">Kalau ada kata atau sikapku yang pernah membuatmu sedih, maafkan aku. Aku masih belajar untuk lebih memahami dan menjaga hatimu.</p>
-              <p className="reveal" data-mood="care">Semoga tahun 2027 membawa hati yang lebih tenang, kebahagiaan yang lebih luas, kesehatan, keberanian, rezeki yang baik, dan orang-orang yang tulus di sekitarmu.</p>
-              <p className="reveal" data-mood="hope">Semoga apa yang pernah membuatmu terluka perlahan tergantikan oleh sesuatu yang membuatmu tersenyum. Semoga mimpi yang kamu simpan diam-diam menemukan jalannya.</p>
-              <p className="reveal" data-mood="hope">Tidak perlu menjadi sempurna. Tidak perlu terburu-buru. Cukup terus melangkah.</p>
-              <div className="final-lines reveal" data-mood="ending">
-                <span>Awal baru.</span>
-                <span>Harapan baru.</span>
-                <span>Cerita baru.</span>
-              </div>
-              <p className="signature">HAPPY NEW YEAR 2027.</p>
-              <p className="signature-by">WITH LOVE AND HOPE,<br />PROJECT AKROM.</p>
-            </article>
-          </section>
-
-          <section className="chapter wish-section" id="wish">
-            <div className="wish-glow" aria-hidden="true" />
-            <div className="chapter-label">02 / MAKE A WISH</div>
-            <div className="wish-inner">
-              <p className="eyebrow">A quiet moment for hope</p>
-              <h2>MAKE A WISH<br />FOR 2027</h2>
-              <p className="wish-description">Setiap awal tahun membawa ruang untuk sebuah harapan. Apa harapan kecilmu untuk tahun ini?</p>
-              {wishSent ? (
-                <div className="wish-success" role="status">
-                  <div className="wish-star">✦</div>
-                  <p>May your wish find its way.</p>
-                  <p className="saved-wish">“{wish}”</p>
-                  <button className="text-button" type="button" onClick={clearWish}>Hapus harapan</button>
-                </div>
-              ) : (
-                <form onSubmit={sendWish} className="wish-form">
-                  <label htmlFor="wish-input" className="sr-only">Harapanmu untuk 2027</label>
-                  <textarea id="wish-input" value={wish} maxLength={180} onChange={(e) => setWish(e.target.value)} placeholder="Tuliskan harapanmu di sini..." />
-                  <button className="primary-button" type="submit" disabled={!wish.trim()}>
-                    <span>SEND MY WISH TO THE STARS</span>
-                  </button>
-                </form>
-              )}
+          <p className="memory-instruction">{storyConfig.memoriesScene.instruction}</p>
+          <p className="memory-count" role="status">{storyConfig.memoriesScene.count.replace('{opened}', openedMemories.length)}</p>
+          {openedMemories.length === storyConfig.memories.length && (
+            <div className="memory-continue">
+              <p>{storyConfig.memoriesScene.allOpened} {storyConfig.memoriesScene.continueHint}</p>
+              <button className="text-link" type="button" onClick={() => { setScene(2); audioEngine.sparkle() }}>
+                {storyConfig.memoriesScene.continueButton}<span aria-hidden="true"> →</span>
+              </button>
             </div>
-          </section>
+          )}
+        </section>
+      )}
 
-          <section className="chapter surprise-section" id="surprise">
-            <div className="chapter-label">03 / A LITTLE SURPRISE</div>
-            {!surpriseOpen ? (
-              <div className="envelope" role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setSurpriseOpen(true)} onClick={() => setSurpriseOpen(true)} aria-label="Buka kejutan">
-                <div className="envelope-seal">A</div>
-                <p>Something special is waiting for you.</p>
-                <button className="primary-button" type="button" onClick={(e) => { e.stopPropagation(); setSurpriseOpen(true); setFireworksBurst((n) => n + 30) }}>
-                  <span>OPEN YOUR SURPRISE</span>
+      {scene === 2 && (
+        <section className="story-scene constellation-scene" aria-labelledby="constellation-title">
+          <p className="scene-eyebrow">{storyConfig.scenes.constellation}</p>
+          <div className="heart-constellation">
+            <svg viewBox="0 0 100 100" role="img" aria-label={interpolate(storyConfig.constellation.accessibleLabel, name)}>
+              {heartEdges.map(([start, end], index) => {
+                const length = Math.hypot(heartPoints[end][0] - heartPoints[start][0], heartPoints[end][1] - heartPoints[start][1])
+                return (
+                  <line
+                    className="constellation-edge"
+                    key={`${start}-${end}`}
+                    x1={heartPoints[start][0]}
+                    y1={heartPoints[start][1]}
+                    x2={heartPoints[end][0]}
+                    y2={heartPoints[end][1]}
+                    strokeDasharray={length}
+                    strokeDashoffset={length}
+                    style={{ '--line-length': length, animationDelay: `${index * 90}ms` }}
+                  />
+                )
+              })}
+              {heartPoints.slice(0, -1).map(([x, y], index) => (
+                <circle className="constellation-star" cx={x} cy={y} r={index % 3 === 0 ? 1.05 : 0.62} key={`${x}-${y}-${index}`} />
+              ))}
+              <text x="50" y="58" textAnchor="middle" className="constellation-name">{name}</text>
+              <text x="50" y="66" textAnchor="middle" className="constellation-year">{storyConfig.year}</text>
+            </svg>
+          </div>
+          <h2 id="constellation-title">{storyConfig.constellation.lineOne}<br />{storyConfig.constellation.lineTwo}</h2>
+          <p className="constellation-emphasis">{storyConfig.constellation.lineThree}</p>
+          <p className="constellation-caption">{storyConfig.constellation.caption}</p>
+          <p className="scene-hint">{storyConfig.constellation.note}</p>
+          <div className="scene-actions">
+            <button className="quiet-button" type="button" onClick={() => setScene(1)}>{storyConfig.constellation.backButton}</button>
+            <button className="gold-button" type="button" onClick={() => { setScene(3); setTypedCharacters(0); audioEngine.sparkle() }}>
+              {storyConfig.constellation.continueButton}<span aria-hidden="true"> →</span>
+            </button>
+          </div>
+        </section>
+      )}
+
+      {scene === 3 && (
+        <section className="story-scene letter-scene" aria-labelledby="letter-title">
+          <p className="scene-eyebrow">{storyConfig.scenes.letter}</p>
+          <p className="letter-overline">{storyConfig.letter.eyebrow}</p>
+          <h2 id="letter-title">{interpolate(storyConfig.letter.title, name)}</h2>
+          <p className="letter-subtitle">{storyConfig.letter.subtitle}</p>
+          <article className="letter-scroll" aria-label={interpolate(storyConfig.letter.title, name)} tabIndex="0">
+            <p className="letter-text" aria-live="off">{displayedLetter}{!typewriterFinished && <span className="typewriter-caret" aria-hidden="true" />}</p>
+          </article>
+          <div className="scene-actions letter-actions">
+            {!typewriterFinished && (
+              <button className="quiet-button" type="button" onClick={() => setTypedCharacters(letterCharacters.length)}>
+                {storyConfig.letter.skipButton}
+              </button>
+            )}
+            {typewriterFinished && (
+              <button className="gold-button" type="button" onClick={() => { setScene(4); audioEngine.sparkle() }}>
+                {storyConfig.letter.continueButton}<span aria-hidden="true"> →</span>
+              </button>
+            )}
+          </div>
+          <button className="quiet-button letter-back" type="button" onClick={() => setScene(2)}>{storyConfig.letter.backButton}</button>
+        </section>
+      )}
+
+      {scene === 4 && (
+        <section className={`story-scene finale-scene ${answer ? 'has-answer' : ''}`} aria-labelledby="finale-title">
+          {!answer ? (
+            <>
+              <p className="scene-eyebrow">{storyConfig.scenes.question}</p>
+              <h2 id="finale-title">{storyConfig.question.title}<span>2027</span></h2>
+              <p className="finale-greeting">{interpolate(storyConfig.question.greeting, name)}</p>
+              <p className="finale-prompt">{storyConfig.question.prompt}</p>
+              <div className="answer-buttons">
+                <button className="gold-button" type="button" onClick={() => { setAnswer('mau'); audioEngine.celebration() }}>
+                  {storyConfig.question.yesButton}
+                </button>
+                <button className="outline-button" type="button" onClick={() => { setAnswer('mauBanget'); audioEngine.celebration() }}>
+                  {storyConfig.question.veryYesButton}
                 </button>
               </div>
-            ) : (
-              <article className="surprise-card">
-                <div className="card-flourish">✦</div>
-                <p className="card-greeting">Hey, kamu yang sedang membaca ini.</p>
-                <p>Aku mungkin tidak tahu bagaimana tahun 2026 berjalan untukmu. Mungkin indah. Mungkin berat. Mungkin penuh hal yang tidak pernah kamu ceritakan kepada siapa pun.</p>
-                <p>Tapi hari ini kamu memiliki kesempatan untuk memulai halaman baru. Semoga kamu menemukan kebahagiaan yang tidak perlu kamu pura-pura rasakan.</p>
-                <p>Semoga kamu dikelilingi orang-orang yang menghargai keberadaanmu. Semoga tahun ini lebih baik dari yang kamu bayangkan.</p>
-                <p>Jika hari-hari nanti kembali terasa berat, ingatlah bahwa kamu pernah melewati banyak hal sebelumnya. Kamu lebih kuat daripada yang kamu kira.</p>
-                <p className="card-signature">Selamat Tahun Baru 2027.<br />— PROJECT AKROM</p>
-                <button className="text-button" type="button" onClick={() => setFireworksBurst((n) => n + 50)}>REVEAL THE MAGIC</button>
-              </article>
-            )}
-          </section>
-
-          <section className="chapter finale" id="finale" data-mood="ending">
-            <div className="chapter-label">04 / THE NEW BEGINNING</div>
-            <p className="eyebrow">THIS IS NOT THE END.</p>
-            <h2>IT'S THE<br /><strong>BEGINNING.</strong></h2>
-            <div className="final-year">2027</div>
-            <p className="chance-copy">365 new days.<br />365 new chances.<br /><em>A thousand possibilities.</em></p>
-            <p className="make-year">Make this year yours.</p>
-            <p className="romantic-new-year">Happy New Year 2027, Sayang.</p>
-            <div className="final-actions">
-              <button className="primary-button" type="button" onClick={replay}><span>CELEBRATE AGAIN</span></button>
-              <ShareButton />
+            </>
+          ) : (
+            <div className="closing-message" aria-live="polite">
+              <p className="scene-eyebrow">{storyConfig.question.responses[answer].title}</p>
+              <h2 id="finale-title">{interpolate(storyConfig.question.closingTitle, name)}</h2>
+              <p>{storyConfig.question.responses[answer].text}</p>
+              <p className="closing-wish">{storyConfig.question.closingText}</p>
+              <p className="closing-signature">{storyConfig.question.closingSignature}<br /><span>{storyConfig.question.closingNote}</span></p>
+              <button className="gold-button replay-button" type="button" onClick={replay}>
+                <span aria-hidden="true">↻</span> {storyConfig.question.replayButton}
+              </button>
             </div>
-            <div className="final-signature">
-              <button type="button" onClick={handleSecretClick}>BY PROJECT AKROM</button>
-              <p>Created with imagination, hope, and a little magic.</p>
-            </div>
-            <footer>
-              <span>PROJECT AKROM © 2027</span>
-              <span>A New Chapter Experience.</span>
-            </footer>
-          </section>
-        </>
+          )}
+        </section>
       )}
 
-      <button className="back-top" type="button" aria-label="Kembali ke atas" onClick={() => window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' })}>↑</button>
-      <SecretMessage open={secretOpen} onClose={() => setSecretOpen(false)} />
+      <footer className="story-footer">
+        <span>✦</span> {storyConfig.subtitle} <span>✦</span>
+      </footer>
+
+      {activeMemory && (
+        <div
+          className="memory-backdrop"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setActiveMemory(null)
+          }}
+        >
+          <section
+            className="memory-dialog"
+            ref={memoryDialog}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="memory-dialog-title"
+            onKeyDown={(event) => {
+              if (event.key !== 'Tab') return
+              const controls = Array.from(event.currentTarget.querySelectorAll('button:not(:disabled)'))
+              const first = controls[0]
+              const last = controls[controls.length - 1]
+              if (event.shiftKey && document.activeElement === first) {
+                event.preventDefault()
+                last?.focus()
+              } else if (!event.shiftKey && document.activeElement === last) {
+                event.preventDefault()
+                first?.focus()
+              }
+            }}
+          >
+            <button className="dialog-close" type="button" onClick={() => setActiveMemory(null)} aria-label={storyConfig.memoriesScene.closeButton}>×</button>
+            <p className="scene-eyebrow">{activeMemory.label} · {activeMemory.number}</p>
+            <h2 id="memory-dialog-title">{activeMemory.title}</h2>
+            <p>{activeMemory.text}</p>
+            <button className="gold-button" type="button" onClick={() => setActiveMemory(null)}>{storyConfig.memoriesScene.closeButton}</button>
+          </section>
+        </div>
+      )}
     </main>
   )
 }

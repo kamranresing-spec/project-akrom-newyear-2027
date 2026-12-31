@@ -1,180 +1,139 @@
 import { useEffect, useRef } from 'react'
 
-function random(min, max) { return min + Math.random() * (max - min) }
+const random = (min, max) => min + Math.random() * (max - min)
 
-export default function FireworksCanvas({ burst, reducedMotion }) {
+export default function FireworksCanvas({ active, burst, reducedMotion }) {
   const canvasRef = useRef(null)
   const burstRef = useRef(burst)
 
-  useEffect(() => { burstRef.current = burst }, [burst])
+  useEffect(() => {
+    burstRef.current = burst
+  }, [burst])
 
   useEffect(() => {
+    if (!active) return undefined
     const canvas = canvasRef.current
-    const ctx = canvas.getContext('2d')
+    const context = canvas.getContext('2d')
+    if (!context) return undefined
+
     let width = 0
     let height = 0
-    let animationId = 0
+    let animationFrame = 0
+    let lastBurst = 0
+    let lastTime = 0
+    let lastLaunch = 0
+    let visible = !document.hidden
     let particles = []
     let rockets = []
-    let stars = []
-    let running = true
-    let lastBurst = burstRef.current
-    let ambientTimer = 0
-    let lastTime = 0
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2)
+      const ratio = Math.min(window.devicePixelRatio || 1, 1.5)
       width = window.innerWidth
       height = window.innerHeight
-      canvas.width = Math.floor(width * dpr)
-      canvas.height = Math.floor(height * dpr)
-      canvas.style.width = `${width}px`
-      canvas.style.height = `${height}px`
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-      stars = Array.from({ length: reducedMotion ? 40 : Math.min(130, Math.floor(width / 8)) }, () => ({
-        x: Math.random() * width,
-        y: Math.random() * height,
-        r: random(0.35, 1.25),
-        a: random(0.2, 0.8),
-        p: random(0.5, 2),
-      }))
+      canvas.width = Math.floor(width * ratio)
+      canvas.height = Math.floor(height * ratio)
+      context.setTransform(ratio, 0, 0, ratio, 0, 0)
     }
 
-    const explode = (x, y, force = 1) => {
-      if (particles.length > 900) particles.splice(0, 300)
-      const palette = ['#FFD700', '#F5D98B', '#38BDF8', '#E8A87C', '#F8FAFC', '#8B1E3F', '#C4465B']
-      const pattern = Math.floor(Math.random() * 4)
-      const count = reducedMotion ? 18 : Math.floor(random(34, 58) * force)
-      for (let i = 0; i < count; i++) {
-        let angle
-        let speed
-        if (pattern === 1) {
-          angle = (i / count) * Math.PI * 2
-          speed = random(1.5, 4.2)
-        } else if (pattern === 2) {
-          const t = (i / count) * Math.PI * 2
-          angle = t
-          speed = 2.5 + (1 + Math.sin(5 * t)) * 1.2
-        } else if (pattern === 3) {
-          angle = random(0, Math.PI * 2)
-          speed = i % 2 === 0 ? random(2.5, 5) : random(0.8, 2)
-        } else {
-          angle = (i / count) * Math.PI * 2
-          speed = random(1.8, 4.8)
-        }
+    const explode = (x, y) => {
+      const count = reducedMotion ? 12 : width < 600 ? 22 : 34
+      const colors = ['#f8dc99', '#fff4d1', '#c88a61', '#a93e52']
+      for (let index = 0; index < count; index += 1) {
+        const angle = (index / count) * Math.PI * 2
+        const speed = random(1, reducedMotion ? 2 : 3.2)
         particles.push({
-          x, y,
+          x,
+          y,
           vx: Math.cos(angle) * speed,
           vy: Math.sin(angle) * speed,
           life: 1,
-          decay: random(0.008, 0.018),
-          color: palette[Math.floor(Math.random() * palette.length)],
-          size: random(0.8, 2.2),
+          decay: random(0.012, 0.022),
+          color: colors[index % colors.length],
+          size: random(0.8, 1.8),
         })
       }
+      if (particles.length > 260) particles.splice(0, particles.length - 260)
     }
 
-    const launch = (targetX = random(width * 0.15, width * 0.85), targetY = random(height * 0.12, height * 0.48)) => {
-      rockets.push({
-        x: targetX + random(-80, 80),
-        y: height + 10,
-        tx: targetX,
-        ty: targetY,
-        vx: random(-0.35, 0.35),
-        vy: random(-8.5, -6.5),
-        life: 1,
-      })
+    const launch = () => {
+      const targetX = random(width * 0.2, width * 0.8)
+      const targetY = random(height * 0.15, height * 0.47)
+      rockets.push({ x: targetX, y: height + 4, targetX, targetY, speed: random(5, 7) })
     }
 
     const draw = (time) => {
-      if (!running) return
+      if (!visible) return
       const delta = Math.min(2, (time - lastTime) / 16.67 || 1)
       lastTime = time
-      ctx.clearRect(0, 0, width, height)
-
-      stars.forEach((star) => {
-        star.a += Math.sin(time * 0.001 * star.p) * 0.003
-        ctx.globalAlpha = Math.max(0.12, Math.min(0.85, star.a))
-        ctx.fillStyle = '#F8FAFC'
-        ctx.beginPath()
-        ctx.arc(star.x, star.y, star.r, 0, Math.PI * 2)
-        ctx.fill()
-      })
-      ctx.globalAlpha = 1
+      context.clearRect(0, 0, width, height)
 
       if (burstRef.current !== lastBurst) {
-        const amount = burstRef.current - lastBurst
-        for (let i = 0; i < Math.min(amount, 12); i++) {
-          explode(random(width * 0.12, width * 0.88), random(height * 0.12, height * 0.58), amount > 20 ? 1.6 : 0.7)
-        }
+        explode(random(width * 0.25, width * 0.75), random(height * 0.2, height * 0.46))
         lastBurst = burstRef.current
       }
 
-      ambientTimer += delta
-      if (!reducedMotion && ambientTimer > 180 && Math.random() < 0.018) {
+      if (!reducedMotion && time - lastLaunch > 2200) {
         launch()
-        ambientTimer = 0
+        lastLaunch = time
       }
 
       rockets = rockets.filter((rocket) => {
-        rocket.x += rocket.vx * delta
-        rocket.y += rocket.vy * delta
-        rocket.vy += 0.05 * delta
-        ctx.globalAlpha = 0.75
-        ctx.strokeStyle = '#F5D98B'
-        ctx.lineWidth = 1.2
-        ctx.beginPath()
-        ctx.moveTo(rocket.x, rocket.y + 8)
-        ctx.lineTo(rocket.x - rocket.vx * 5, rocket.y + 20)
-        ctx.stroke()
-        if (rocket.y <= rocket.ty || rocket.vy >= -1) {
-          explode(rocket.tx, rocket.ty)
+        rocket.y -= rocket.speed * delta
+        rocket.x += (rocket.targetX - rocket.x) * 0.025 * delta
+        context.globalAlpha = 0.55
+        context.strokeStyle = '#eacb83'
+        context.lineWidth = 1
+        context.beginPath()
+        context.moveTo(rocket.x, rocket.y + 6)
+        context.lineTo(rocket.x, rocket.y + 17)
+        context.stroke()
+        if (rocket.y <= rocket.targetY) {
+          explode(rocket.targetX, rocket.targetY)
           return false
         }
         return true
       })
 
       particles = particles.filter((particle) => {
-        particle.vx *= 0.985
-        particle.vy *= 0.985
-        particle.vy += 0.025 * delta
         particle.x += particle.vx * delta
         particle.y += particle.vy * delta
+        particle.vx *= 0.985
+        particle.vy *= 0.985
         particle.life -= particle.decay * delta
         if (particle.life <= 0) return false
-        ctx.globalAlpha = particle.life
-        ctx.fillStyle = particle.color
-        ctx.beginPath()
-        ctx.arc(particle.x, particle.y, particle.size * particle.life, 0, Math.PI * 2)
-        ctx.fill()
+        context.globalAlpha = particle.life * 0.8
+        context.fillStyle = particle.color
+        context.beginPath()
+        context.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2)
+        context.fill()
         return true
       })
-      ctx.globalAlpha = 1
-      animationId = requestAnimationFrame(draw)
+      context.globalAlpha = 1
+      if (reducedMotion && particles.length === 0 && rockets.length === 0) return
+      animationFrame = requestAnimationFrame(draw)
     }
 
-    const visibility = () => {
-      if (document.hidden) {
-        running = false
-        cancelAnimationFrame(animationId)
-      } else if (!running) {
-        running = true
+    const handleVisibility = () => {
+      visible = !document.hidden
+      if (!visible) {
+        cancelAnimationFrame(animationFrame)
+      } else {
         lastTime = performance.now()
-        animationId = requestAnimationFrame(draw)
+        animationFrame = requestAnimationFrame(draw)
       }
     }
 
     resize()
     window.addEventListener('resize', resize)
-    document.addEventListener('visibilitychange', visibility)
-    animationId = requestAnimationFrame(draw)
+    document.addEventListener('visibilitychange', handleVisibility)
+    if (visible) animationFrame = requestAnimationFrame(draw)
     return () => {
-      running = false
-      cancelAnimationFrame(animationId)
+      cancelAnimationFrame(animationFrame)
       window.removeEventListener('resize', resize)
-      document.removeEventListener('visibilitychange', visibility)
+      document.removeEventListener('visibilitychange', handleVisibility)
+      context.clearRect(0, 0, width, height)
     }
-  }, [reducedMotion])
+  }, [active, burst, reducedMotion])
 
   return <canvas ref={canvasRef} className="fireworks-canvas" aria-hidden="true" />
 }
