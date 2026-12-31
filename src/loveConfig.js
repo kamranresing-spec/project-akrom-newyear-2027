@@ -14,7 +14,7 @@ export const storyConfig = {
     question: 'THE NEW YEAR QUESTION',
   },
   holdScene: {
-    greeting: 'Hai, {tita}...',
+    greeting: 'Hai, {name}...',
     lineOne: 'Ada sesuatu yang ingin aku kasih ke kamu.',
     lineTwo: 'Di malam pergantian tahun ini.',
     instruction: 'Tekan dan tahan bintang ini',
