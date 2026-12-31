@@ -115,3 +115,7 @@ Jika foto pasangan ingin tampil kepada publik, letakkan file pilihan Anda ke fol
 Background bergerak dengan siklus Ken Burns 22 detik, parallax pointer, light leak, partikel canvas, serta hati kecil saat layar disentuh. Suasana cahaya mengikuti bagian surat yang masuk ke viewport. Reduced motion menghentikan gerakan partikel dan menonaktifkan Ken Burns.
 
 Foto tidak ikut disertakan pada repository sampai Anda sendiri menambahkannya; setelah file foto dimasukkan, commit dan deploy ulang agar tersedia di URL publik.
+
+## Musik
+
+Musik ambient harmonis dibuat secara orisinal dengan Web Audio API, tanpa file atau layanan audio eksternal. Musik mati secara default; pengunjung dapat menekan tombol **MUSIC OFF** untuk menyalakannya atau **MUSIC ON** untuk mute. Efek countdown dan chime ikut memakai audio sintetis yang sama.

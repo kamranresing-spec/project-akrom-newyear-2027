@@ -1,15 +1,15 @@
-import { useState } from 'react'
+import { audioEngine } from '../utils/audio.js'
 
 export default function SoundControl({ sound, setSound }) {
-  const [attempted, setAttempted] = useState(false)
   const toggle = () => {
-    setAttempted(true)
-    setSound((value) => !value)
+    const enabled = !sound
+    audioEngine.setEnabled(enabled)
+    setSound(enabled)
   }
   return (
-    <button className="sound-control" type="button" onClick={toggle} aria-label={sound ? 'Mute sound' : 'Enable sound'}>
+    <button className="sound-control" type="button" onClick={toggle} aria-label={sound ? 'Mute music and effects' : 'Enable original music and effects'}>
       <span className={sound ? 'sound-bars active' : 'sound-bars'} aria-hidden="true"><i /><i /><i /></span>
-      <span>{sound ? 'MUTE' : attempted ? 'SOUND OFF' : 'SOUND OFF'}</span>
+      <span>{sound ? 'MUSIC ON' : 'MUSIC OFF'}</span>
     </button>
   )
 }
